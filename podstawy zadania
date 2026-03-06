@@ -1,0 +1,235 @@
+Co oddać
+
+Repo powinno zawierać:
+
+konfigurację Playwright
+
+kilka testów E2E
+
+sensowną strukturę
+
+README z uruchomieniem
+
+krótki opis założeń i co testujesz / czego nie testujesz
+
+Jak bym to zaprojektowała
+
+W 2 godziny celem nie jest “pokryć wszystko”, tylko pokazać:
+
+umiesz zrobić setup
+
+umiesz dobrać najważniejsze scenariusze
+
+piszesz testy czytelnie i stabilnie
+
+myślisz o utrzymaniu testów
+
+Dlatego wybrałabym tylko najważniejsze ścieżki biznesowe:
+
+Smoke test aplikacji
+
+strona się otwiera
+
+najważniejszy nagłówek / sekcja / lista jest widoczna
+
+Happy path głównej funkcji
+
+np. dodanie elementu, wyszukanie, filtrowanie, przejście do szczegółów, zapis formularza — zależnie od tego, co faktycznie robi aplikacja
+
+Walidacja formularza
+
+pusty submit / błędne dane / wymagane pola
+
+Zmiana stanu danych
+
+np. create / edit / delete / toggle status
+
+Regresja jednego krytycznego edge case’a
+
+np. brak wyników, anulowanie akcji, duplikat, limit, reset filtra
+
+To robi bardzo dobre wrażenie, bo pokazuje priorytetyzację.
+
+Proponowana struktura repo
+angular-qa-recruitment-e2e/
+├─ tests/
+│  ├─ smoke.spec.ts
+│  ├─ critical-flow.spec.ts
+│  └─ validation.spec.ts
+├─ pages/
+│  └─ app.page.ts
+├─ playwright.config.ts
+├─ package.json
+├─ tsconfig.json
+├─ .gitignore
+└─ README.md
+Setup projektu
+1. Inicjalizacja
+mkdir angular-qa-recruitment-e2e
+cd angular-qa-recruitment-e2e
+npm init -y
+npm init playwright@latest
+
+Przy setupie wybierz:
+
+TypeScript
+
+folder tests
+
+GitHub Actions możesz wziąć albo pominąć
+
+browsers: Chromium wystarczy na zadanie
+
+2. package.json
+
+Podmień lub dopracuj skrypty tak:
+
+{
+  "name": "angular-qa-recruitment-e2e",
+  "version": "1.0.0",
+  "private": true,
+  "description": "E2E tests for recruitment task",
+  "scripts": {
+    "test:e2e": "playwright test",
+    "test:e2e:ui": "playwright test --ui",
+    "test:e2e:headed": "playwright test --headed",
+    "test:e2e:report": "playwright show-report"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.53.0",
+    "@types/node": "^24.0.0",
+    "typescript": "^5.8.0"
+  }
+}
+playwright.config.ts
+
+To jest bezpieczna, czytelna konfiguracja na zadanie rekrutacyjne:
+
+import { defineConfig, devices } from '@playwright/test';
+
+export default defineConfig({
+  testDir: './tests',
+  fullyParallel: true,
+  forbidOnly: !!process.env.CI,
+  retries: process.env.CI ? 2 : 0,
+  workers: process.env.CI ? 1 : undefined,
+  reporter: [['html'], ['list']],
+  use: {
+    baseURL: 'https://angular-qa-recruitment-app.netlify.app',
+    trace: 'on-first-retry',
+    screenshot: 'only-on-failure',
+    video: 'retain-on-failure',
+    headless: true
+  },
+  projects: [
+    {
+      name: 'chromium',
+      use: { ...devices['Desktop Chrome'] }
+    }
+  ]
+});
+Prosty Page Object
+
+To nie musi być rozbudowane. Wystarczy lekka warstwa, żeby pokazać porządek.
+
+pages/app.page.ts
+import { Locator, Page, expect } from '@playwright/test';
+
+export class AppPage {
+  readonly page: Page;
+
+  constructor(page: Page) {
+    this.page = page;
+  }
+
+  async goto() {
+    await this.page.goto('/');
+  }
+
+  async expectAppLoaded() {
+    await expect(this.page).toHaveURL(/angular-qa-recruitment-app/);
+  }
+
+  heading(name: string): Locator {
+    return this.page.getByRole('heading', { name });
+  }
+
+  button(name: string): Locator {
+    return this.page.getByRole('button', { name });
+  }
+
+  textbox(name: string): Locator {
+    return this.page.getByRole('textbox', { name });
+  }
+
+  async clickButton(name: string) {
+    await this.button(name).click();
+  }
+
+  async fillTextbox(name: string, value: string) {
+    await this.textbox(name).fill(value);
+  }
+}
+Test 1: smoke
+tests/smoke.spec.ts
+import { test, expect } from '@playwright/test';
+import { AppPage } from '../pages/app.page';
+
+test.describe('Smoke tests', () => {
+  test('should open the application successfully', async ({ page }) => {
+    const app = new AppPage(page);
+
+    await app.goto();
+    await app.expectAppLoaded();
+
+    await expect(page.locator('body')).toBeVisible();
+  });
+});
+
+To jest minimum. Potem po otwarciu UI lokalnie dodaj konkretniejsze asercje, np. widoczność nagłówka, listy, formularza.
+
+Test 2: główny scenariusz biznesowy
+
+Poniżej daję Ci wzór, który dopasujesz do aplikacji. Załóżmy, że aplikacja ma formularz dodawania elementu do listy.
+
+tests/critical-flow.spec.ts
+import { test, expect } from '@playwright/test';
+
+test.describe('Critical user flow', () => {
+  test('should allow user to add a new item', async ({ page }) => {
+    await page.goto('/');
+
+    // Przykład - dopasuj do faktycznego UI
+    await page.getByRole('textbox', { name: /name|title|task/i }).fill('Test item');
+    await page.getByRole('button', { name: /add|create|save/i }).click();
+
+    await expect(page.getByText('Test item')).toBeVisible();
+  });
+
+  test('should allow user to update item status', async ({ page }) => {
+    await page.goto('/');
+
+    // Przykład - dopasuj do aplikacji
+    const item = page.getByText('Test item').first();
+    await expect(item).toBeVisible();
+
+    await page.getByRole('button', { name: /done|complete|toggle/i }).first().click();
+
+    await expect(item).toBeVisible();
+  });
+});
+Test 3: walidacja
+tests/validation.spec.ts
+import { test, expect } from '@playwright/test';
+
+test.describe('Form validation', () => {
+  test('should show validation errors when required fields are empty', async ({ page }) => {
+    await page.goto('/');
+
+    await page.getByRole('button', { name: /add|create|save|submit/i }).click();
+
+    await expect(
+      page.getByText(/required|cannot be empty|is required|validation/i)
+    ).toBeVisible();
+  });
+});
